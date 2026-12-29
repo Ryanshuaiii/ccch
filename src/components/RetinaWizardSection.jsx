@@ -477,7 +477,7 @@ export default function RetinaWizardSection({ standardsData }) {
                 <h3 className="ref-card-title">{item.name}</h3>
                 <span className="std-mobile-no tabular">項次 {item.itemNumber}</span>
               </div>
-              <div className="ref-card-list tabular">
+              <div className="ref-card-list tabular standards-cell-text">
                 <p>
                   <strong>常備役：</strong>
                   {item.standards?.regular}

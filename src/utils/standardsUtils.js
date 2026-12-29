@@ -1,7 +1,7 @@
 import defaultStandards from '../data/standards.json';
 
 export const STORAGE_KEYS = {
-  STANDARDS: 'tw94_military_standards_v1',
+  STANDARDS: 'tw94_military_standards_v2',
   CHECKLIST: 'tw94_military_checklist_v1',
 };
 
@@ -65,15 +65,53 @@ export const TRANSFER_CHANNELS = [
   },
 ];
 
-export const CANONICAL_CATEGORIES = [
-  '全部',
-  '身高・BMI・感官',
-  '眼科與視網膜',
-  '骨科・足部・脊椎',
-  '心血管・胸腔・代謝・內科',
+export const CODE_LABELS = {
+  P: 'P｜體格／內科',
+  E: 'E｜視力及視器',
+  H: 'H｜聽力及聽器',
+  S: 'S｜精神與神經',
+  L: 'L｜下肢與脊椎',
+  U: 'U｜上肢與頭頸',
+  UL: 'UL｜上下肢／關節',
+};
+
+export const OFFICIAL_BODY_PARTS_ORDER = [
+  '一般',
   '皮膚',
-  '精神心理',
-  '待官方補齊',
+  '頭部',
+  '鼻喉',
+  '口腔',
+  '胸部',
+  '心臟血管',
+  '腹部',
+  '新陳代謝',
+  '血液',
+  '新陳代謝及腎臟',
+  '泌尿生殖器',
+  '性病',
+  '四肢及軀幹',
+  '聽力及聽器',
+  '視力及視器',
+  '神經系統',
+  '精神系統',
+];
+
+export const POPULAR_SEARCHES = [
+  '扁平足',
+  '視力',
+  '視網膜剝離',
+  '高血壓',
+  '心律不整',
+  '二尖瓣',
+  '氣喘',
+  '氣胸',
+  '前十字韌帶',
+  '脊椎側彎',
+  '椎間盤突出',
+  '睡眠呼吸中止症',
+  '癲癇',
+  '憂鬱症',
+  '糖尿病',
 ];
 
 export const CONDITION_CHIPS = [
@@ -81,7 +119,7 @@ export const CONDITION_CHIPS = [
   { id: 'exempt', label: '含免役條件' },
   { id: 'altB', label: '含替代役 B 級' },
   { id: 'altA', label: '含替代役 A 級' },
-  { id: 'pending', label: '含體位未定（1 年觀察期）' },
+  { id: 'pending', label: '含體位未定（觀察期）' },
 ];
 
 export const CHECKLIST_ITEMS = [
@@ -131,7 +169,6 @@ export function truncateNumber(value, decimals = 0) {
     return NaN;
   }
   const factor = Math.pow(10, decimals);
-  // Add a tiny epsilon only to counter binary float representation artifacts like 65.4 * 10 = 653.9999999999999
   const scaled = Math.floor(Number((value * factor).toPrecision(12)));
   return scaled / factor;
 }
@@ -246,9 +283,60 @@ export function hasActiveStandard(text) {
     '無規範',
     '無體位規範',
     '待官方原文補齊',
-    '嚴重型憂鬱症無規範',
+    '本欄未提供條文',
   ];
   return !inactivePrefixes.some((prefix) => trimmed.startsWith(prefix));
+}
+
+/**
+ * Build ordered two-level category tree from items + optional taxonomy definition.
+ */
+export function buildCategoryTree(items, taxonomy) {
+  const catOrder = [];
+  const subOrderMap = new Map();
+
+  if (Array.isArray(taxonomy)) {
+    for (const entry of taxonomy) {
+      if (entry?.category) {
+        catOrder.push(entry.category);
+        subOrderMap.set(entry.category, Array.isArray(entry.subCategories) ? [...entry.subCategories] : []);
+      }
+    }
+  }
+
+  const catCounts = new Map();
+  const subCounts = new Map();
+
+  for (const item of items) {
+    const cat = item.category || '其他';
+    if (!catOrder.includes(cat)) {
+      catOrder.push(cat);
+      subOrderMap.set(cat, []);
+    }
+    catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+
+    if (item.subCategory) {
+      const subs = subOrderMap.get(cat);
+      if (!subs.includes(item.subCategory)) {
+        subs.push(item.subCategory);
+      }
+      const key = `${cat}::${item.subCategory}`;
+      subCounts.set(key, (subCounts.get(key) || 0) + 1);
+    }
+  }
+
+  return catOrder
+    .filter((cat) => (catCounts.get(cat) || 0) > 0)
+    .map((cat) => ({
+      category: cat,
+      count: catCounts.get(cat) || 0,
+      subCategories: (subOrderMap.get(cat) || [])
+        .map((sub) => ({
+          name: sub,
+          count: subCounts.get(`${cat}::${sub}`) || 0,
+        }))
+        .filter((s) => s.count > 0),
+    }));
 }
 
 /**
@@ -293,16 +381,19 @@ export function validateStandardsJson(rawData) {
     normalizedItems.push({
       id: String(item.id || item.itemNumber || `item-${i + 1}`),
       itemNumber: String(item.itemNumber ?? '—'),
+      bodyPart: item.bodyPart ? String(item.bodyPart).trim() : item.category.trim(),
+      code: item.code ? String(item.code).trim() : '',
       category: item.category.trim(),
+      subCategory: item.subCategory ? String(item.subCategory).trim() : '',
       name: item.name.trim(),
       keywords: Array.isArray(item.keywords) ? item.keywords.map(String) : [],
       status,
       verifyNotice: item.verifyNotice ? String(item.verifyNotice) : undefined,
       standards: {
-        regular: String(item.standards.regular ?? '—'),
-        altA: String(item.standards.altA ?? '—'),
-        altB: String(item.standards.altB ?? '—'),
-        exempt: String(item.standards.exempt ?? '—'),
+        regular: String(item.standards.regular ?? '無體位規範'),
+        altA: String(item.standards.altA ?? '無體位規範'),
+        altB: String(item.standards.altB ?? '無體位規範'),
+        exempt: String(item.standards.exempt ?? '無體位規範'),
         pending: String(item.standards.pending ?? '無體位規範'),
       },
       notes: String(item.notes ?? ''),
@@ -318,6 +409,7 @@ export function validateStandardsJson(rawData) {
     valid: true,
     data: {
       meta: mergedMeta,
+      taxonomy: Array.isArray(rawData.taxonomy) ? rawData.taxonomy : undefined,
       items: normalizedItems,
     },
   };

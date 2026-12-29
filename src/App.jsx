@@ -11,6 +11,7 @@ import {
   loadStoredStandards,
   getDefaultStandards,
   validateStandardsJson,
+  buildCategoryTree,
 } from './utils/standardsUtils';
 
 export default function App() {
@@ -29,6 +30,14 @@ export default function App() {
     () => standardsData.items.filter((i) => i.status === 'pending_official_detail').length,
     [standardsData]
   );
+
+  const taxonomyStats = useMemo(() => {
+    const tree = buildCategoryTree(standardsData.items, standardsData.taxonomy);
+    return {
+      categoryCount: tree.length,
+      subCategoryCount: tree.reduce((acc, g) => acc + g.subCategories.length, 0),
+    };
+  }, [standardsData]);
 
   const handleTriggerImport = () => {
     const standardsEl = document.getElementById('standards');
@@ -84,7 +93,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'standards-94plus.json';
+    a.download = 'standards-94plus-193.json';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -97,7 +106,7 @@ export default function App() {
     setIsCustomData(false);
     setImportMessage({
       type: 'success',
-      text: '已還原為系統預設之 94 年次後現行版核心資料（23 筆核心條目＋6 筆待補齊索引）。',
+      text: '已還原為系統預設之 94 年次後現行版完整 193 項官方資料。',
     });
   };
 
@@ -120,6 +129,8 @@ export default function App() {
           meta={standardsData.meta}
           confirmedCount={confirmedCount}
           pendingCount={pendingCount}
+          categoryCount={taxonomyStats.categoryCount}
+          subCategoryCount={taxonomyStats.subCategoryCount}
           isCustomData={isCustomData}
           onTriggerImport={handleTriggerImport}
         />
